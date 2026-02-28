@@ -1,0 +1,30 @@
+!theme plain
+
+!$FONT_NAME_MONO="Fira Code"
+!$FONT_NAME_MAIN="PT Astra Fact"
+!$ASTRA_COLOR_GRAY="#797A7A"
+!$ASTRA_COLOR_GRAY_DARK="#191919"
+!$ASTRA_COLOR_GRAY_LIGHT="#bcbcbc"
+
+skinparam {
+  '[НЕ МЕНЯТЬ!]
+  'Общие настройки стиля диаграммы
+  TextAlignment center
+  FontSize 16
+  FontName $FONT_NAME_MAIN
+  MonospacedFontName $FONT_NAME_MONO
+  CaptionFontSize 10
+  CaptionFontColor $ASTRA_COLOR_GRAY
+  FooterFontName $FONT_NAME_MONO
+  FooterFontColor $ASTRA_COLOR_GRAY_LIGHT
+  HeaderFontName $FONT_NAME_MONO
+  HeaderFontColor $ASTRA_COLOR_GRAY_LIGHT
+  TitleFontColor $ASTRA_COLOR_GRAY_DARK
+}
+skinparam {
+  'Настройки стиля диаграммы активности
+  ActivityBorderThickness 1.5
+  ActivityBorderColor $ASTRA_COLOR_GRAY_DARK
+  ActivityStartColor $ASTRA_COLOR_GRAY_DARK
+  ActivityEndColor $ASTRA_COLOR_GRAY_DARK
+}
