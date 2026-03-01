@@ -150,6 +150,7 @@ skinparam IconPublic {
 skinparam Note {
   FontColor $FGCOLOR
   FontName $FONT_NAME
+  FontSize 10
 }
 skinparam Object {
   BorderColor $FGCOLOR
