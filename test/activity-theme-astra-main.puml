@@ -1,0 +1,15 @@
+!include ../themes/astra/astra-main.puml
+
+right footer vlivanov
+right header редакция 1\n28.02.2026
+
+title Базовый алгоритм работы\nс артефактом анализа
+caption типовой абстрактный порядок действий\nпри разработки артефакта работы аналитика "с нуля"
+
+start
+  :Разработка эскиза; <<procedure>>
+  :Разработка артефакта; <<procedure>>
+  :Сохранение; <<procedure>>
+  :Публикация; <<procedure>>
+  :Правки; <<procedure>>
+end
