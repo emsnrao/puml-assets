@@ -3,9 +3,9 @@ name: astra-main
 display_name: Astra main theme
 description: Based on plain theme with addiction from Astra brandbook 
 author: Englishman Sillyname
-release: 1
+release: 2
 license: 
-version: 0.0.3
+version: 0.0.5
 source: 
 inspiration: Astra Linux brandbook
 ---
@@ -73,18 +73,13 @@ skinparam {
   FontSize 16
   DefaultFontName $FONT_NAME
   DefaultMonospacedFontName $FONT_NAME_MONOSPACED
-  CaptionFontSize 10
-  CaptionFontColor $ASTRA_COLOR_GRAY
-  TitleFontColor $ASTRA_COLOR_GRAY_DARK
   ArrowLollipopColor $FGCOLOR
   BackgroundColor $BGCOLOR
   LifelineStrategy nosolid
   ParticipantPadding 8
   SequenceLifeLineBorderColor $FGCOLOR
-  Shadowing false
   UseBetaStyle true
 }
-
 skinparam Activity {
   BorderThickness 1.5
   FontSize 15
@@ -96,12 +91,15 @@ skinparam Activity {
   FontColor $FGCOLOR
   FontName $FONT_NAME
 }
-
 skinparam Boundary {
   FontColor $FGCOLOR
 }
 skinparam Box {
   Padding 5
+}
+skinparam Caption {
+  FontSize 10
+  FontColor $ASTRA_COLOR_GRAY
 }
 skinparam CircledCharacter {
   FontColor $FGCOLOR
@@ -161,6 +159,9 @@ skinparam Package {
   FontColor $FGCOLOR
   FontName $FONT_NAME
 }
+skinparam Partition {
+  FontStyle Bold
+}
 skinparam State {
   BackgroundColor $BGCOLOR
   BorderColor $FGCOLOR
@@ -184,6 +185,9 @@ skinparam StereotypeI {
 skinparam StereotypeN {
   BackgroundColor $BGCOLOR
   BorderColor $FGCOLOR
+}
+skinparam Title {
+  TitleFontColor $ASTRA_COLOR_GRAY_DARK
 }
 skinparam UseCaseStereoType {
   FontColor $FGCOLOR
