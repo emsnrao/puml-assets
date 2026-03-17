@@ -1,14 +1,12 @@
----
-name: astra-main
-display_name: Astra main theme
-description: Based on plain theme with addiction from Astra brandbook 
-author: Englishman Sillyname
-release: 2
-license: 
-version: 0.0.5
-source: 
-inspiration: Astra Linux brandbook
----
+' name: astra-main
+' display_name: Astra main theme
+' description: Based on plain theme with addiction from Astra brandbook 
+' author: Englishman Sillyname
+' release: 2
+' license: 
+' version: 0.0.5
+' source: 
+' inspiration: Astra Linux brandbook
 
 !$THEME = "astra-main"
 
