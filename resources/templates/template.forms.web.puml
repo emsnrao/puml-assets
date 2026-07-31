@@ -1,0 +1,51 @@
+!include https://gitflic.ru/project/sillyname/puml-assets/blob/raw?file=themes/astra/astra-main.puml
+!include ../env/env.forms.web.puml
+
+caption порядок заполнения форм\nсоздания\редактирования для сущностей СПО
+
+'''ADDITION STYLE'''
+!$M_CLR=$MAIN_COLOR
+
+skinparam NoteTextAlignment       left
+skinparam DefaultTextAlignment    center
+skinparam NoteFontName            Fira Code
+skinparam Shadowing               true
+skinparam ActivityBorderColor     %darken($M_CLR, 50)
+skinparam ActivityBackgroundColor $M_CLR
+skinparam ActivityFontColor       #FFFFFF
+skinparam ActivityBorderThickness 2
+skinparam ArrowColor              %darken($M_CLR, 50)
+
+skinparam LegendFontSize          10
+skinparam LegendBorderColor       #FFFFFF
+skinparam LegendFontName          Fira Code
+
+!$table_color="<#F5F5F5,#666666>"
+
+''TABLES''
+!$field_table_header   = $table_color + "|= Поле |= Интерфейс |= Умолчание |= Подсказка |= NOT NULL |= Проверки |= NEW |= EDIT |"
+!$select_table_header  = $table_color + "|= ORDER |= SCHEMA |= TABLE |= VALUES |"
+!$backend_table_header = $table_color + "|= REST |= FRONT |= DB |= АЛГОРИТМ |= RET |"
+
+legend bottom
+
+
+
+$table_color|= Условные обозначения |
+| new(НОВЫЕ ДАННЫЕ) |
+| edit(ИЗМЕНЁННЫЕ ДАННЫЕ) |
+| delete(УДАЛЁННЫЕ ДАННЫЕ) |
+| ask(ВОПРОС ИЛИ УТОЧНЕНИЕ НА ОБСУЖДЕНИЕ) |
+*Относительно последней редакции
+
+**ПОЯСНЕНИЯ К ЭЛЕМЕНТАМ ДИАГРАММЫ**
+//ТАБЛИЦА ПЕРЕЧНЯ ПОЛЕЙ ФОРМЫ//
+$field_table_header
+| Название \n поля | Тип интерфейса \n для ввода данных | Значение, устанавливаемое \n по умолчанию | Всплывающая подсказка, \n скрытый текст.. | Признак обязательности \n поля к заполнению | Дополнительная валидация \n с визуальной реакцией | Признак доступности поля \n для редактирования в режиме \n создания сущности | Признак доступности поля \n для редактирования в режиме \n редактировании сущности |
+//ТАБЛИЦА ПЕРЕЧНЯ ЗАПРАШИВАЕМЫХ ДАННЫХ БД ДЛЯ РАБОТЫ//
+$select_table_header
+| Предлагаемый, но необязательный \n порядок получения данных | Название \n схемы БД | Название \n таблицы БД | Перечень полей \n обозначенной таблицы |
+//ТАБЛИЦА ПЕРЕЧНЯ МЕТОДОВ И ФУНКЦИЙ БИЗНЕС-ЛОГИКИ ДЛЯ ФОРМЫ\СТРАНИЦЫ\СУЩНОСТИ..//
+$backend_table_header
+| Метод REST | Перечень данных, \n передаваемый в теле \n запроса\фильтров эндпоинта | Соотнесение данных фронтенда \n с данными в БД | Короткая последовательность действий \n с данными для успешного выполнения функции \n (или отдельная поддиаграмма бизнес-логики) | Возвращаемый успешный \n результат функции \n (код или возвращаемые данные) |
+end legend
