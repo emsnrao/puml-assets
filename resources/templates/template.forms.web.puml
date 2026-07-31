@@ -23,7 +23,7 @@ skinparam LegendFontName          Fira Code
 !$table_color="<#F5F5F5,#666666>"
 
 ''TABLES''
-!$field_table_header   = $table_color + "|= Поле |= Интерфейс |= Умолчание |= Подсказка |= NOT NULL |= Проверки |= NEW |= EDIT |"
+!$field_table_header   = $table_color + "|= Поле |= Интерфейс |= Умолчание |= Подсказка |= NOT NULL |= Проверки |= NEW |= EDIT |= Сорт. |"
 !$select_table_header  = $table_color + "|= ORDER |= SCHEMA |= TABLE |= VALUES |"
 !$backend_table_header = $table_color + "|= REST |= FRONT |= DB |= АЛГОРИТМ |= RET |"
 
