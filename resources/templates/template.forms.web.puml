@@ -1,5 +1,5 @@
-!include https://gitflic.ru/project/sillyname/puml-assets/blob/raw?file=themes/astra/astra-main.puml
-!include https://gitflic.ru/project/sillyname/puml-assets/blob/raw?file=resources/env/env.forms.web.puml
+!include https://gitflic.ru/project/emsn/puml-assets/blob/raw?file=themes/astra/astra-main.puml
+!include https://gitflic.ru/project/emsn/puml-assets/blob/raw?file=resources/env/env.forms.web.puml
 
 caption порядок заполнения форм\nсоздания\редактирования для сущностей СПО
 
