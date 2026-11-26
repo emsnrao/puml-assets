@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/vendor/form-js.css" />
+  <style>
+    html, body { margin: 0; background: #fff; font-family: sans-serif; }
+    #capture { box-sizing: border-box; width: var(--capture-width, 1248px); padding: 20px; background: #fff; }
+    #form { width: 100%; }
+  </style>
+</head>
+<body>
+  <main id="capture">
+    <div id="form"></div>
+  </main>
+
+  <script src="/vendor/form-viewer.umd.js"></script>
+  <script src="/vendor/html-to-image.js"></script>
+  <script>
+    function waitForImages() {
+      return Promise.all(Array.from(document.images, image => {
+        if (image.complete) {
+          return Promise.resolve();
+        }
+
+        return new Promise(resolve => {
+          image.addEventListener('load', resolve, { once: true });
+          image.addEventListener('error', resolve, { once: true });
+        });
+      }));
+    }
+
+    window.renderFormToPng = async function renderFormToPng(formJson) {
+      const container = document.querySelector('#form');
+      const capture = document.querySelector('#capture');
+      const form = new FormViewer.Form({ container });
+
+      try {
+        // Поддержка обоих форматов: { schema, data } и { components: [...] }.
+        const schema = formJson.schema || formJson;
+        const data = formJson.data || {};
+
+        await form.importSchema(schema, data);
+        await document.fonts.ready;
+        await waitForImages();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+        // PNG, а не SVG: toSvg() заворачивает DOM в <foreignObject>, который
+        // prawn-svg в asciidoctor-pdf не рисует. pixelRatio 2 — запас для печати.
+        return await htmlToImage.toPng(capture, {
+          backgroundColor: '#ffffff',
+          pixelRatio: 2,
+          cacheBust: false
+        });
+      } finally {
+        form.destroy();
+      }
+    };
+  </script>
+</body>
+</html>

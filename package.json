@@ -1,0 +1,22 @@
+{
+  "type": "module",
+  "scripts": {
+    "export:forms": "node scripts/export-forms.mjs",
+    "export:bpmn": "node scripts/export-bpmn.mjs",
+    "export:drawio": "node scripts/bpmn2drawio.mjs",
+    "style:bpmn": "node scripts/style-bpmn-svg.mjs",
+    "check:bpmn": "node scripts/check-bpmn-export.mjs"
+  },
+  "dependencies": {
+    "@bpmn-io/form-js": "1.25.0",
+    "bpmn-moddle": "^10.3.1",
+    "glob": "^10.3.0",
+    "html-to-image": "1.11.11",
+    "puppeteer": "^24.43.1"
+  },
+  "allowScripts": {
+    "puppeteer@24.43.1": true,
+    "@carbon/grid": false,
+    "@carbon/layout": false
+  }
+}
