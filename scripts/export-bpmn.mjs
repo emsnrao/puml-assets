@@ -12,7 +12,8 @@ zeebe-расширения; оставляет узлы, потоки, собы�
 
 Технические детали пишутся в bpmn:documentation элемента (вкладка «Documentation»
 в панели свойств, на диаграмме не видны) и разбираются построчно: строка, начинающаяся
-с @, — маркер, остальные строки попадают в блок tech как есть.
+с @, — маркер, остальные строки попадают в блок tech как есть. Documentation несут узел,
+переход, пул и дорожка — ключи в tech и marks различают владельцев префиксом n*/f*/p*/l*.
 
 Маркеры:
   @tech                  элемент технический — в бизнес-виде приглушается
@@ -109,6 +110,9 @@ const TRIGGER_GLOSS = {
 // Camunda Modeler переносит подписи вручную (&#10;) — это вёрстка, а не смысл.
 const inline = (s) => s.replace(/\s*\n\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
 
+// documentation несут не только узлы: переход, пул и дорожка — такие же владельцы маркеров
+const docText = (el) => (el.documentation ?? []).map((d) => d.text ?? '').join('\n').trim();
+
 const gloss = (table) => Object.fromEntries(
   Object.entries(table).map(([k, [term, text]]) => [k, term ? `${term} — ${text}` : text]),
 );
@@ -129,6 +133,7 @@ async function convert(file) {
   const pools = Object.fromEntries(participants.map((p) => [pid.get(p.id), {
     name: p.name ? inline(p.name) : p.id,
     process: p.processRef?.id ?? '',
+    bpmn: p.id,
   }]));
   const poolByProcess = new Map(participants.filter((p) => p.processRef).map((p) => [p.processRef.id, pid.get(p.id)]));
   const msgFlows = collaboration?.messageFlows ?? [];
@@ -157,6 +162,8 @@ async function convert(file) {
   const dataRaw = [];
   const short = new Map();
   const procOf = new Map();
+  // документация пулов и дорожек: в их блоки JSON служебное поле не пишется, поэтому отдельно
+  const docHolders = participants.map((p) => [pid.get(p.id), p.id, docText(p)]);
   const nid = (el) => (short.has(el.id) ? short.get(el.id) : short.set(el.id, `n${short.size + 1}`).get(el.id));
 
   const harvestAnnotations = (container) => {
@@ -173,10 +180,12 @@ async function convert(file) {
         case 'bpmn:SequenceFlow': {
           flows.push({
             id: `f${flows.length + 1}`,
+            bpmn: el.id,
             from: nid(el.sourceRef),
             to: nid(el.targetRef),
             label: el.name ? inline(el.name) : '',
             condition: el.conditionExpression?.body ? inline(el.conditionExpression.body) : '',
+            doc: docText(el),
           });
           continue;
         }
@@ -211,7 +220,7 @@ async function convert(file) {
           .flatMap((a) => (Array.isArray(a.sourceRef) ? a.sourceRef : [a.sourceRef]).map((s) => s?.id))
           .filter(Boolean),
         // служебные поля: в doc.nodes не попадают, разбираются в блоки ниже
-        doc: (el.documentation ?? []).map((d) => d.text ?? '').join('\n').trim(),
+        doc: docText(el),
         calls: el.calledElement ?? '',
         eventSub: el.triggeredByEvent === true,
         collapsed: collapsedIds.has(el.id),
@@ -262,7 +271,8 @@ async function convert(file) {
   const laneOf = {};
   laneList.forEach(([l, proc], i) => {
     const lid = `l${i + 1}`;
-    lanes[lid] = { name: l.name ? inline(l.name) : l.id, pool: poolByProcess.get(proc.id) ?? '' };
+    lanes[lid] = { name: l.name ? inline(l.name) : l.id, pool: poolByProcess.get(proc.id) ?? '', bpmn: l.id };
+    docHolders.push([lid, l.id, docText(l)]);
     for (const ref of l.flowNodeRef ?? []) {
       const n = byBpmn.get(ref?.id ?? ref);
       if (n) laneOf[n.id] = lid;
@@ -293,19 +303,13 @@ async function convert(file) {
   const drilldown = [];
   const childCount = new Map();
   for (const n of nodes) childCount.set(n.parent, (childCount.get(n.parent) ?? 0) + 1);
-  for (const n of nodes) {
-    if (n.eventSub) eventSub.push(n.id);
-    if (n.collapsed) collapsed.push(n.id);
-    if (n.calls) calls[n.id] = n.calls;
-    if (drill.has(n.bpmn)) {
-      drilldown.push(n.id);
-      if (!drill.get(n.bpmn) && childCount.get(n.id)) {
-        warnings.push(new Error(`${n.bpmn}: собственная диаграмма пуста, хотя внутри ${childCount.get(n.id)} элемент(ов) — они не отрисуются`));
-      }
-    }
+
+  // маркеры разбираются одним проходом у всех владельцев documentation — узла, перехода,
+  // пула и дорожки: помеченный переход иначе теряется молча, без предупреждения
+  const parseDoc = (id, bpmn, raw) => {
     const prose = [];
     let mark = null;
-    for (const line of n.doc.split('\n')) {
+    for (const line of raw.split('\n')) {
       const g = MARK.exec(line.trim());
       if (!g) {
         prose.push(line);
@@ -318,21 +322,36 @@ async function convert(file) {
       else if (key === 'db' || key === 'err' || key === 'db-read' || key === 'db-write') {
         mark[key] = val.split(/[\s,;]+/).filter(Boolean);
       } else if (key === 'chg' || key === 'endpoint' || key === 'kind' || key === 'script') mark[key] = val.trim();
-      else if (key === 'calls') calls[n.id] = val.trim();
+      else if (key === 'calls') calls[id] = val.trim();
       else {
-        warnings.push(new Error(`${n.bpmn}: неизвестный маркер @${key} в documentation`));
+        warnings.push(new Error(`${bpmn}: неизвестный маркер @${key} в documentation`));
         prose.push(line);
         continue;
       }
-      const v = key === 'calls' ? calls[n.id] : mark[key];
+      const v = key === 'calls' ? calls[id] : mark[key];
       if ((key === 'chg' || key === 'endpoint' || key === 'calls' || key === 'kind' || key === 'script') && !v) {
-        warnings.push(new Error(`${n.bpmn}: маркер @${key} без значения`));
+        warnings.push(new Error(`${bpmn}: маркер @${key} без значения`));
       }
     }
     const text = prose.join('\n').trim();
-    if (text) tech[n.id] = text;
-    if (mark && Object.keys(mark).length) marks[n.id] = mark;
+    if (text) tech[id] = text;
+    if (mark && Object.keys(mark).length) marks[id] = mark;
+  };
+
+  for (const n of nodes) {
+    if (n.eventSub) eventSub.push(n.id);
+    if (n.collapsed) collapsed.push(n.id);
+    if (n.calls) calls[n.id] = n.calls;
+    if (drill.has(n.bpmn)) {
+      drilldown.push(n.id);
+      if (!drill.get(n.bpmn) && childCount.get(n.id)) {
+        warnings.push(new Error(`${n.bpmn}: собственная диаграмма пуста, хотя внутри ${childCount.get(n.id)} элемент(ов) — они не отрисуются`));
+      }
+    }
+    parseDoc(n.id, n.bpmn, n.doc);
   }
+  for (const f of flows) parseDoc(f.id, f.bpmn, f.doc);
+  for (const [id, bpmn, raw] of docHolders) parseDoc(id, bpmn, raw);
 
   // --- кросс-файловые ссылки: цель @calls/calledElement должна существовать --
   const callRefs = nodes.filter((n) => calls[n.id]).map((n) => [n.bpmn, calls[n.id]]);
@@ -406,10 +425,10 @@ async function convert(file) {
       triggers: Object.fromEntries(Object.entries(gloss(TRIGGER_GLOSS)).filter(([k]) => usedTriggers.has(k))),
       fields: {
         nodes: 'id — короткий ключ; bpmn — id элемента в .bpmn; kind — тип; name — подпись',
-        flows: 'id — короткий ключ; from/to — id узлов; label — условие перехода, подписанное автором',
-        pools: 'p* -> участник collaboration: name — пул (система или роль), process — id процесса внутри него, пусто у «чёрного ящика»',
+        flows: 'id — короткий ключ; bpmn — id перехода в .bpmn; from/to — id узлов; label — условие перехода, подписанное автором',
+        pools: 'p* -> участник collaboration: name — пул (система или роль), process — id процесса внутри него, пусто у «чёрного ящика», bpmn — id участника',
         poolOf: 'узел -> пул p*; отсутствует при одном пуле',
-        lanes: 'l* -> дорожка: name — роль исполнителя, pool — пул, которому она принадлежит',
+        lanes: 'l* -> дорожка: name — роль исполнителя, pool — пул, которому она принадлежит, bpmn — id дорожки',
         laneOf: 'узел -> дорожка l*, то есть роль, которая этот узел выполняет; у детей подпроцесса своей дорожки нет — они наследуют роль через subprocessOf',
         messages: 'потоки сообщений между пулами: from/to — узел n* или пул p*, name — подпись',
         events: 'узел -> тип события (см. glossary.triggers)',
@@ -417,8 +436,8 @@ async function convert(file) {
         subprocessOf: 'узел -> родительский subprocess, в котором он лежит',
         loops: 'узлы, выполняющиеся в цикле',
         notes: 'авторские пояснения к узлу из текстовых аннотаций .bpmn',
-        tech: 'пояснения архитектора из bpmn:documentation без @-маркеров; на диаграмме их не видно',
-        marks: '@-маркеры из documentation: tech — элемент технический, side — front|back, chg — роль маркера изменения, endpoint — операция OpenAPI (ключ связи с YAML), kind — вид операции, script — внешний скрипт, db/db-read/db-write — таблицы, err — коды ошибок',
+        tech: 'пояснения архитектора из bpmn:documentation без @-маркеров; на диаграмме их не видно; ключи — узлы n*, переходы f*, пулы p*, дорожки l*',
+        marks: '@-маркеры из documentation узлов n*, переходов f*, пулов p* и дорожек l*: tech — элемент технический, side — front|back, chg — роль маркера изменения, endpoint — операция OpenAPI (ключ связи с YAML), kind — вид операции, script — внешний скрипт, db/db-read/db-write — таблицы, err — коды ошибок',
         calls: 'узел -> id процесса, вызываемого callActivity или маркером @calls (в т.ч. из другого файла .bpmn)',
         eventSub: 'подпроцессы, запускаемые событием (triggeredByEvent) — обработка ошибок, а не шаг процесса',
         collapsed: 'подпроцессы, свёрнутые на диаграмме: их содержимое видно только в моделиере и в этом JSON',
@@ -428,8 +447,8 @@ async function convert(file) {
     },
     nodes: nodes.map(({ id, bpmn, kind, name }) => ({ id, bpmn, kind, name })),
     flows: flows.map((f) => (anyCondition
-      ? { id: f.id, from: f.from, to: f.to, label: f.label, condition: f.condition }
-      : { id: f.id, from: f.from, to: f.to, label: f.label })),
+      ? { id: f.id, bpmn: f.bpmn, from: f.from, to: f.to, label: f.label, condition: f.condition }
+      : { id: f.id, bpmn: f.bpmn, from: f.from, to: f.to, label: f.label })),
   };
 
   const optional = {

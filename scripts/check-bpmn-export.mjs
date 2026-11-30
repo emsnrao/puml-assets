@@ -40,6 +40,9 @@ const decode = (s) => s.replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Numb
   .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&amp;/g, '&');
 const inline = (s) => s.replace(/\s*\n\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
+// documentation есть у узлов, переходов, пулов и дорожек — собираем её одним способом
+const docBlocks = (body) => [...body.matchAll(/<bpmn:documentation[^>]*>([\s\S]*?)<\/bpmn:documentation>/g)]
+  .map((x) => decode(x[1])).join('\n').trim();
 
 async function main(argv) {
   const wantHelp = argv.includes('--help') || argv.includes('-h');
@@ -108,8 +111,7 @@ async function main(argv) {
       interrupting: m[1] === 'boundaryEvent' ? a.cancelActivity !== 'false' : null,
       loop: /<bpmn:standardLoopCharacteristics\b/.test(body) ? 'standard'
         : /<bpmn:multiInstanceLoopCharacteristics\b/.test(body) ? 'multiInstance' : '',
-      docs: [...body.matchAll(/<bpmn:documentation[^>]*>([\s\S]*?)<\/bpmn:documentation>/g)]
-        .map((x) => decode(x[1])).join('\n').trim(),
+      docs: docBlocks(body),
       calls: a.calledElement ?? '',
       eventSub: a.triggeredByEvent === 'true',
     });
@@ -117,27 +119,38 @@ async function main(argv) {
   const xmlFlows = [...sem.matchAll(/<bpmn:sequenceFlow\b([^>]*?)(\/?)>/g)].map((m) => {
     const a = attrs(m[1]);
     let condition = '';
+    let docs = '';
     if (m[2] !== '/') {
       const body = sem.slice(m.index + m[0].length, sem.indexOf('</bpmn:sequenceFlow>', m.index));
       const c = /<bpmn:conditionExpression[^>]*>([\s\S]*?)<\/bpmn:conditionExpression>/.exec(body);
       if (c) condition = inline(decode(c[1]));
+      docs = docBlocks(body);
     }
     return {
       id: a.id, sourceRef: a.sourceRef, targetRef: a.targetRef,
-      label: a.name ? inline(decode(a.name)) : '', condition,
+      label: a.name ? inline(decode(a.name)) : '', condition, docs,
     };
   });
   const xmlAnnotations = [...sem.matchAll(/<bpmn:text>([\s\S]*?)<\/bpmn:text>/g)].map((m) => decode(m[1]));
   const xmlAssoc = [...sem.matchAll(/<bpmn:association\b([^>]*?)\/>/g)].map((m) => attrs(m[1]));
-  const xmlParticipants = [...sem.matchAll(/<bpmn:participant\b([^>]*?)(\/?)>/g)].map((m) => attrs(m[1]));
+  const xmlParticipants = [...sem.matchAll(/<bpmn:participant\b([^>]*?)(\/?)>/g)].map((m) => ({
+    ...attrs(m[1]),
+    docs: m[2] === '/' ? ''
+      : docBlocks(sem.slice(m.index + m[0].length, sem.indexOf('</bpmn:participant>', m.index))),
+  }));
   const xmlLanes = [...sem.matchAll(/<bpmn:lane\b([^>]*?)(\/?)>/g)].map((m) => {
     const a = attrs(m[1]);
     let refs = [];
+    let docs = '';
     if (m[2] !== '/') {
-      const body = sem.slice(m.index + m[0].length, sem.indexOf('</bpmn:lane>', m.index));
+      let body = sem.slice(m.index + m[0].length, sem.indexOf('</bpmn:lane>', m.index));
+      // вложенные дорожки — самостоятельные владельцы documentation, их текст сюда не относится
+      const kids = body.search(/<bpmn:childLaneSet\b/);
+      if (kids !== -1) body = body.slice(0, kids);
       refs = [...body.matchAll(/<bpmn:flowNodeRef>([^<]*)<\/bpmn:flowNodeRef>/g)].map((x) => x[1].trim());
+      docs = docBlocks(body);
     }
-    return { id: a.id, name: a.name ? inline(decode(a.name)) : '', refs, proc: processOf(m.index) };
+    return { id: a.id, name: a.name ? inline(decode(a.name)) : '', refs, proc: processOf(m.index), docs };
   });
   const xmlMsgFlows = [...sem.matchAll(/<bpmn:messageFlow\b([^>]*?)(\/?)>/g)].map((m) => ({
     id: attrs(m[1]).id, sourceRef: attrs(m[1]).sourceRef, targetRef: attrs(m[1]).targetRef,
@@ -179,6 +192,8 @@ async function main(argv) {
 
   // --- 2. потоки: сопоставление без привязки к порядку нумерации -----------
   check(doc.flows.length === xmlFlows.length, `потоков: JSON ${doc.flows.length} = XML ${xmlFlows.length}`);
+  // bpmn-ид перехода нужен, чтобы документацию потока сверять с его собственным ключом f*
+  const flowById = new Map(doc.flows.map((f) => [f.bpmn, f]));
   const pool = [...doc.flows];
   for (const x of xmlFlows) {
     const from = byId.get(x.sourceRef)?.id;
@@ -187,6 +202,9 @@ async function main(argv) {
       && (f.label ?? '') === x.label && (f.condition ?? '') === x.condition);
     check(at >= 0, `${x.id}: ${x.sourceRef}${x.label ? ` -«${x.label}»->` : ' ->'} ${x.targetRef} найден в JSON`);
     if (at >= 0) pool.splice(at, 1);
+    const j = flowById.get(x.id);
+    check(j?.from === from && j?.to === to,
+      `${x.id}: bpmn-ид указывает на тот же переход (${j?.from ?? '—'}->${j?.to ?? '—'})`);
   }
   for (const f of pool) fails.push(`лишний поток ${f.id} (${f.from}->${f.to}) в JSON`);
 
@@ -205,6 +223,7 @@ async function main(argv) {
     check(j?.name === wantName, `p${i + 1}.name: JSON ${JSON.stringify(j?.name)} = XML ${JSON.stringify(wantName)}`);
     check(j?.process === (p.processRef ?? ''),
       `p${i + 1}.process: JSON ${JSON.stringify(j?.process)} = XML ${JSON.stringify(p.processRef ?? '')}`);
+    check(j?.bpmn === p.id, `p${i + 1}.bpmn: JSON ${JSON.stringify(j?.bpmn)} = XML ${JSON.stringify(p.id)}`);
   });
 
   if (xmlParticipants.length > 1) {
@@ -233,6 +252,7 @@ async function main(argv) {
     check(j?.name === l.name, `${lid}.name: JSON ${JSON.stringify(j?.name)} = XML ${JSON.stringify(l.name)}`);
     check(j?.pool === (poolByProc.get(l.proc) ?? ''),
       `${lid}.pool: JSON ${JSON.stringify(j?.pool)} = XML ${JSON.stringify(poolByProc.get(l.proc) ?? '')}`);
+    check(j?.bpmn === l.id, `${lid}.bpmn: JSON ${JSON.stringify(j?.bpmn)} = XML ${JSON.stringify(l.id)}`);
     for (const ref of l.refs) {
       const n = byId.get(ref)?.id;
       check(!!n, `${lid}: flowNodeRef ${ref} есть среди узлов`);
@@ -269,31 +289,43 @@ async function main(argv) {
   // --- 4. documentation: маркеры, проза, вызовы, event-подпроцессы, свёрнутость
   const MARK = /^@([a-z][a-z-]*)\b[ \t]*(.*)$/;
   const canon = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
-  for (const x of xmlNodes) {
-    const j = byId.get(x.id);
-    if (!j) continue;
+  // разбор тот же, что у экспортёра: строка с @ — маркер, прочее — проза
+  const parseDocs = (docs) => {
     const prose = [];
-    const wantMarks = {};
-    let wantCalls = x.calls;
-    for (const line of x.docs.split('\n')) {
+    const marks = {};
+    let calls = null;
+    for (const line of docs.split('\n')) {
       const g = MARK.exec(line.trim());
       if (!g) { prose.push(line); continue; }
       const [, key, val] = g;
-      if (key === 'tech') wantMarks.tech = true;
-      else if (key === 'front' || key === 'back') wantMarks.side = key;
+      if (key === 'tech') marks.tech = true;
+      else if (key === 'front' || key === 'back') marks.side = key;
       else if (key === 'db' || key === 'err' || key === 'db-read' || key === 'db-write') {
-        wantMarks[key] = val.split(/[\s,;]+/).filter(Boolean);
-      } else if (key === 'chg' || key === 'endpoint' || key === 'kind' || key === 'script') wantMarks[key] = val.trim();
-      else if (key === 'calls') wantCalls = val.trim();
+        marks[key] = val.split(/[\s,;]+/).filter(Boolean);
+      } else if (key === 'chg' || key === 'endpoint' || key === 'kind' || key === 'script') marks[key] = val.trim();
+      else if (key === 'calls') calls = val.trim();
       else prose.push(line);   // неизвестный маркер остаётся прозой: экспортёр предупреждает сам
     }
-    const wantTech = prose.join('\n').trim();
-    const gotTech = (doc.tech ?? {})[j.id] ?? '';
-    check(gotTech === wantTech,
-      `${x.id}.tech: JSON ${JSON.stringify(gotTech || null)} = XML ${JSON.stringify(wantTech || null)}`);
-    const gotMarks = (doc.marks ?? {})[j.id] ?? {};
-    check(canon(gotMarks) === canon(wantMarks) && (j.id in (doc.marks ?? {})) === (canon(wantMarks) !== '[]'),
-      `${x.id}.marks: JSON ${canon(gotMarks)} = XML ${canon(wantMarks)}`);
+    return { tech: prose.join('\n').trim(), marks, calls };
+  };
+  // documentation несут узлы, переходы, пулы и дорожки — сверяется каждый владелец,
+  // иначе маркер на переходе теряется молча и не виден ни в раскраске, ни в отчётах
+  const checkDoc = (label, key, docs) => {
+    const w = parseDocs(docs);
+    const gotTech = (doc.tech ?? {})[key] ?? '';
+    check(gotTech === w.tech,
+      `${label}.tech: JSON ${JSON.stringify(gotTech || null)} = XML ${JSON.stringify(w.tech || null)}`);
+    const gotMarks = (doc.marks ?? {})[key] ?? {};
+    check(canon(gotMarks) === canon(w.marks) && (key in (doc.marks ?? {})) === (canon(w.marks) !== '[]'),
+      `${label}.marks: JSON ${canon(gotMarks)} = XML ${canon(w.marks)}`);
+    return w;
+  };
+
+  for (const x of xmlNodes) {
+    const j = byId.get(x.id);
+    if (!j) continue;
+    const w = checkDoc(x.id, j.id, x.docs);
+    const wantCalls = w.calls === null ? x.calls : w.calls;
     const gotCalls = (doc.calls ?? {})[j.id] ?? '';
     check(gotCalls === wantCalls,
       `${x.id}.calls: JSON ${JSON.stringify(gotCalls || null)} = XML ${JSON.stringify(wantCalls || null)}`);
@@ -303,6 +335,16 @@ async function main(argv) {
     check((doc.drilldown ?? []).includes(j.id) === xmlDrill.has(x.id),
       `${x.id}: drilldown ${xmlDrill.has(x.id)} передан`);
   }
+  for (const x of xmlFlows) {
+    const j = flowById.get(x.id);
+    if (j) checkDoc(x.id, j.id, x.docs);
+  }
+  xmlParticipants.forEach((p, i) => {
+    if (docPools[`p${i + 1}`]) checkDoc(p.id, `p${i + 1}`, p.docs);
+  });
+  xmlLanes.forEach((l, i) => {
+    if (docLanes[`l${i + 1}`]) checkDoc(l.id, `l${i + 1}`, l.docs);
+  });
   const nCollapsed = xmlNodes.filter((x) => xmlCollapsed.has(x.id)).length;
   check((doc.collapsed ?? []).length === nCollapsed,
     `свёрнутых: JSON ${(doc.collapsed ?? []).length} = XML ${nCollapsed}`);
@@ -360,8 +402,11 @@ async function main(argv) {
     check(ids.has(k), `dataProduced.${k} существует`);
     for (const d of v) check(d in (doc.data ?? {}), `dataProduced.${k} -> ${d} есть в data`);
   }
+  // ключи tech/marks/calls — это узлы n*, переходы f*, пулы p* и дорожки l*
+  const allIds = new Set([...ids, ...doc.flows.map((f) => f.id),
+    ...Object.keys(docPools), ...Object.keys(docLanes)]);
   for (const block of ['tech', 'marks', 'calls']) {
-    for (const k of Object.keys(doc[block] ?? {})) check(ids.has(k), `${block}.${k} существует`);
+    for (const k of Object.keys(doc[block] ?? {})) check(allIds.has(k), `${block}.${k} существует`);
   }
   for (const block of ['eventSub', 'collapsed', 'drilldown']) {
     for (const id of doc[block] ?? []) check(ids.has(id), `${block}: ${id} существует`);
@@ -380,10 +425,12 @@ async function main(argv) {
 
   // --- 8. однозначность состава полей (признак табличной формы) -------------
   const keysets = (arr) => new Set(arr.map((o) => Object.keys(o).sort().join(',')));
-  check(keysets(doc.nodes).size === 1, `nodes: один состав полей у всех (${[...keysets(doc.nodes)]})`);
-  check(keysets(doc.flows).size === 1, `flows: один состав полей у всех (${[...keysets(doc.flows)]})`);
+  // пустой массив однороден: каркас процесса без узлов и переходов — законный вход
+  const uniform = (arr) => keysets(arr).size <= 1;
+  check(uniform(doc.nodes), `nodes: один состав полей у всех (${[...keysets(doc.nodes)]})`);
+  check(uniform(doc.flows), `flows: один состав полей у всех (${[...keysets(doc.flows)]})`);
   if (doc.messages) {
-    check(keysets(doc.messages).size === 1, `messages: один состав полей у всех (${[...keysets(doc.messages)]})`);
+    check(uniform(doc.messages), `messages: один состав полей у всех (${[...keysets(doc.messages)]})`);
   }
 
   // --- 9. обратимость: по JSON видно столько же элементов, сколько в XML ----
