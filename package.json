@@ -5,7 +5,8 @@
     "export:bpmn": "node scripts/export-bpmn.mjs",
     "export:drawio": "node scripts/bpmn2drawio.mjs",
     "style:bpmn": "node scripts/style-bpmn-svg.mjs",
-    "check:bpmn": "node scripts/check-bpmn-export.mjs"
+    "check:bpmn": "node scripts/check-bpmn-export.mjs",
+    "clean:chg": "node scripts/clean-bpmn-chg.mjs"
   },
   "dependencies": {
     "@bpmn-io/form-js": "1.25.0",

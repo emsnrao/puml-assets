@@ -8,7 +8,7 @@
 SHELL := /bin/sh
 
 .DEFAULT_GOAL := help
-.PHONY: help export-bpmn check-bpmn style-bpmn prepare-bpmn drawio optimize-svg export-forms openapi test-dbml2csv
+.PHONY: help export-bpmn check-bpmn style-bpmn prepare-bpmn drawio clean-chg optimize-svg export-forms openapi test-dbml2csv
 
 BPMN ?= sur-bpmn-org
 
@@ -43,6 +43,8 @@ need-graph = $(if $(strip $(GRAPH)),,$(error цель «$@»: в $(JSON_DIR) н�
 # BUSINESS считается включённым только при 1/yes/true: $(if ...) в make истинно
 # для любой непустой строки, поэтому BUSINESS=0 иначе тихонько давал бизнес-вид
 truthy = $(filter 1 yes true YES TRUE Yes True,$(BUSINESS))
+# DRY у clean-chg понимается так же: DRY=0 не должен включать сухой прогон
+dry = $(filter 1 yes true YES TRUE Yes True,$(DRY))
 
 export-bpmn: ## Семантический граф процесса -> $(JSON_DIR)/<имя>_rev<редакция>.json
 	$(call need,BPMN_DIR)
@@ -92,6 +94,15 @@ drawio: ## Редактируемая копия процесса -> $(OUT_DIR)/
 	@mkdir -p $(OUT_DIR)
 	@node scripts/bpmn2drawio.mjs $(BPMN_DIR)/$(BPMN).bpmn $(OUT_DIR)/$(BPMN).drawio
 
+# Чистка маркеров @chg правит ИСХОДНЫЙ .bpmn на месте, поэтому она вне графа сборки
+# и требует явного BPMN: общий дефолт sur-bpmn-org почистил бы не тот процесс молча.
+# От порчи XML цель страхует скрипт: три сверки с bpmn-moddle до записи файла.
+clean-chg: BPMN :=
+clean-chg: ## Снять принятые маркеры @chg из .bpmn (BPMN= обязателен) [DROP="new edit" DRY=1]
+	$(call need,BPMN_DIR)
+	@test -n '$(BPMN)' || { echo "цель «clean-chg»: задайте BPMN=<имя процесса> — чистка правит файл на месте"; exit 1; }
+	@node scripts/clean-bpmn-chg.mjs $(BPMN_DIR)/$(BPMN).bpmn $(if $(DROP),--drop '$(DROP)',) $(if $(call dry),--dry,)
+
 optimize-svg: ## Облегчить готовый SVG [SVG_IN= SVG_OUT=]; запускать ПОСЛЕ style-bpmn
 	$(call need,OUT_DIR)
 	@node scripts/optimize-bpmn-svg.mjs $(SVG_IN) $(or $(OPT_OUT),$(SVG_OUT))
@@ -130,3 +141,5 @@ help: ## Показать эту справку
 	@echo "  MOD=<модуль>        - спецификация openapi для цели openapi"
 	@echo "  BUSINESS=1          - бизнес-вид (только 1/yes/true; BUSINESS=0 даёт полный вид)"
 	@echo "  ONLY=<имя>, SVG_IN/GRAPH/SVG_OUT/OPT_OUT - модификаторы отдельных целей"
+	@echo "  DROP=\"<роли>\"       - роли @chg, которые снимает clean-chg (по умолчанию: new edit edit-back edit-front)"
+	@echo "  DRY=1                 - clean-chg печатает отчёт и не записывает файл (истинно только 1/yes/true)"
